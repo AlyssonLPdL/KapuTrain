@@ -103,9 +103,10 @@ async function init() {
   document.getElementById("timer-cancel").addEventListener("click", cancelTimer);
   document.getElementById("timer-skip-options").addEventListener("click", skipToFinish);
   document.getElementById("timer-skip-rest").addEventListener("click", skipToFinish);
+  
   // #5: +10s / -10s no descanso
-  document.getElementById("timer-plus-10").addEventListener("click", () => adjustRestTime(10));
-  document.getElementById("timer-minus-10").addEventListener("click", () => adjustRestTime(-10));
+  document.getElementById("timer-plus-10")?.addEventListener("click", () => adjustRestTime(10));
+  document.getElementById("timer-minus-10")?.addEventListener("click", () => adjustRestTime(-10));
   document.querySelectorAll(".timer-option").forEach((btn) => {
     btn.addEventListener("click", () => chooseRestTime(+btn.dataset.sec));
   });
