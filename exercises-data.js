@@ -106,6 +106,16 @@ const EXERCISE_LIBRARY = [
       "Mesmo movimento do crucifixo, com banco inclinado. Foco na parte superior.",
   },
   {
+    id: "crucifixo_maquina",
+    nome: "Crucifixo invertido (peck deck)",
+    grupo: "ombros",
+    subgrupo: "Máquina",
+    imagem:
+      "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Reverse_Machine_Flyes/0.jpg",
+    explicacao:
+      "Braços fixos, junta as almofadas na frente. Excelente isolamento.",
+  },
+  {
     id: "crossover_polia_alta",
     nome: "Crossover na polia alta",
     grupo: "peito",

@@ -1,5 +1,6 @@
 // storage.js — v2
 const KEY = 'treinoAppData_v2';
+const SESSION_KEY = 'treinoAppSession_v2';
 
 async function loadData() {
   const raw = localStorage.getItem(KEY);
@@ -24,6 +25,27 @@ async function appendHistorico(registro) {
   data.historico.unshift(registro);
   await saveData(data);
   return data;
+}
+
+// ===== SESSÃO ATIVA (persistência do treino em andamento) =====
+async function saveSession(session) {
+  try {
+    if (!session) localStorage.removeItem(SESSION_KEY);
+    else localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch (e) {
+    console.warn('saveSession falhou', e);
+  }
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+
+function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
 }
 
 function migrate(data) {

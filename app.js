@@ -16,9 +16,7 @@ function escape(s) {
   return String(s ?? "").replace(
     /[&<>"']/g,
     (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 }
 function getLibExercise(libId) {
@@ -29,6 +27,11 @@ function getRanges(ex) {
 }
 function fecharModal(id) {
   document.getElementById(id).classList.remove("active");
+}
+
+// ===== SESSÃO (persistência) =====
+function persistSession() {
+  saveSession(session);
 }
 
 // ===== NAVEGAÇÃO =====
@@ -42,11 +45,7 @@ function showScreen(name) {
     b.classList.toggle("active", b.dataset.screen === name);
   });
   if (name === "history") {
-    try {
-      renderHistory();
-    } catch (e) {
-      console.error(e);
-    }
+    try { renderHistory(); } catch (e) { console.error(e); }
   }
   window.scrollTo(0, 0);
 }
@@ -74,62 +73,39 @@ async function init() {
   });
 
   // Home
-  document
-    .getElementById("btn-novo-treino")
-    .addEventListener("click", () => abrirModalTreino(null));
+  document.getElementById("btn-novo-treino").addEventListener("click", () => abrirModalTreino(null));
 
   // Workout
-  document
-    .getElementById("btn-voltar")
-    .addEventListener("click", voltarDoTreino);
+  document.getElementById("btn-voltar").addEventListener("click", voltarDoTreino);
   document.getElementById("btn-editar").addEventListener("click", () => {
     if (session) abrirModalTreino(session.treinoId);
   });
-  document
-    .getElementById("btn-finalizar")
-    .addEventListener("click", finalizarTreino);
+  document.getElementById("btn-finalizar").addEventListener("click", finalizarTreino);
   setupCarouselEvents();
 
   // Edit modal
-  document
-    .getElementById("modal-edit-close")
-    .addEventListener("click", () => fecharModal("modal-edit"));
-  document
-    .getElementById("btn-add-ex-lib")
-    .addEventListener("click", abrirPicker);
-  document
-    .getElementById("btn-save-edit")
-    .addEventListener("click", salvarTreino);
+  document.getElementById("modal-edit-close").addEventListener("click", () => fecharModal("modal-edit"));
+  document.getElementById("btn-add-ex-lib").addEventListener("click", abrirPicker);
+  document.getElementById("btn-save-edit").addEventListener("click", salvarTreino);
 
   // Picker
-  document
-    .getElementById("modal-picker-close")
-    .addEventListener("click", () => {
-      pickerState = null;
-      fecharModal("modal-picker");
-    });
-  document
-    .getElementById("btn-picker-confirm")
-    .addEventListener("click", confirmarPicker);
+  document.getElementById("modal-picker-close").addEventListener("click", () => {
+    pickerState = null;
+    fecharModal("modal-picker");
+  });
+  document.getElementById("btn-picker-confirm").addEventListener("click", confirmarPicker);
 
   // History info
-  document
-    .getElementById("modal-history-close")
-    .addEventListener("click", () => fecharModal("modal-history"));
-  document
-    .getElementById("modal-info-close")
-    .addEventListener("click", () => fecharModal("modal-info"));
+  document.getElementById("modal-history-close").addEventListener("click", () => fecharModal("modal-history"));
+  document.getElementById("modal-info-close").addEventListener("click", () => fecharModal("modal-info"));
 
   // Timer
-  document
-    .getElementById("timer-cancel")
-    .addEventListener("click", cancelTimer);
-  document
-    .getElementById("timer-skip-options")
-    .addEventListener("click", skipToFinish);
-  document
-    .getElementById("timer-skip-rest")
-    .addEventListener("click", skipToFinish);
+  document.getElementById("timer-cancel").addEventListener("click", cancelTimer);
+  document.getElementById("timer-skip-options").addEventListener("click", skipToFinish);
+  document.getElementById("timer-skip-rest").addEventListener("click", skipToFinish);
+  // #5: +10s / -10s no descanso
+  document.getElementById("timer-plus-10").addEventListener("click", () => adjustRestTime(10));
+  document.getElementById("timer-minus-10").addEventListener("click", () => adjustRestTime(-10));
   document.querySelectorAll(".timer-option").forEach((btn) => {
     btn.addEventListener("click", () => chooseRestTime(+btn.dataset.sec));
   });
@@ -143,6 +119,26 @@ async function init() {
       if (e.target === ov) ov.classList.remove("active");
     });
   });
+
+  // #4: aviso ao fechar/recarregar com progresso
+  window.addEventListener("beforeunload", (e) => {
+    if (session && session.exercicios && session.exercicios.some(ex => ex.series.some(s => s.feito))) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  // #4: restaura sessão salva (se o usuário recarregou sem querer)
+  const savedSession = loadSession();
+  if (savedSession) {
+    if (savedSession.treinoId && DATA.treinos[savedSession.treinoId]) {
+      session = savedSession;
+      showScreen("workout");
+      renderWorkout();
+    } else {
+      clearSession();
+    }
+  }
 }
 
 // ===== HOME =====
@@ -212,6 +208,7 @@ function iniciarTreino(treinoId) {
       };
     }),
   };
+  persistSession(); // #4
   showScreen("workout");
   renderWorkout();
 }
@@ -249,10 +246,14 @@ function createExerciseCard(ex, i) {
   card.innerHTML = `
     <div class="card-top">
       <span class="ex-counter">${i + 1} / ${session.exercicios.length}</span>
-      <div class="series-control">
-        <button class="btn-series" data-action="dec" aria-label="Menos séries">−</button>
-        <span class="series-label">${ex.series.length}x</span>
-        <button class="btn-series" data-action="inc" aria-label="Mais séries">+</button>
+      <div class="card-top-actions">
+        <button class="btn-quick" data-action="skip-ex" data-ex="${i}" aria-label="Pular para o próximo exercício" title="Pular exercício">⏭</button>
+        <button class="btn-quick btn-quick-done" data-action="done-ex" data-ex="${i}" aria-label="Concluir todas as séries" title="Concluir todas as séries">✓✓</button>
+        <div class="series-control">
+          <button class="btn-series" data-action="dec" aria-label="Menos séries">−</button>
+          <span class="series-label">${ex.series.length}x</span>
+          <button class="btn-series" data-action="inc" aria-label="Mais séries">+</button>
+        </div>
       </div>
     </div>
 
@@ -293,7 +294,12 @@ function createExerciseCard(ex, i) {
               : `
             <div class="weight-stepper">
               <button class="weight-btn" data-ex="${i}" data-serie="${si}" data-action="dec">−</button>
-              <span class="weight-value">${s.peso != null ? s.peso : 0} kg</span>
+              <span class="weight-input-wrap">
+                <input type="number" class="weight-value" data-ex="${i}" data-serie="${si}"
+                       inputmode="decimal" step="0.5" min="0"
+                       value="${s.peso != null ? s.peso : 0}">
+                <span class="weight-unit">kg</span>
+              </span>
               <button class="weight-btn" data-ex="${i}" data-serie="${si}" data-action="inc">+</button>
             </div>
           `
@@ -314,10 +320,25 @@ function createExerciseCard(ex, i) {
 
 function setupCarouselEvents() {
   const carousel = document.getElementById("carousel");
+
   carousel.addEventListener("click", (e) => {
     const infoBtn = e.target.closest(".info-btn");
     if (infoBtn) {
       abrirInfoExercicio(+infoBtn.dataset.ex);
+      return;
+    }
+
+    // #2: pular exercício
+    const skipBtn = e.target.closest('[data-action="skip-ex"]');
+    if (skipBtn) {
+      scrollToNextExercise(+skipBtn.dataset.ex);
+      return;
+    }
+
+    // #3: concluir todas as séries do exercício
+    const doneBtn = e.target.closest('[data-action="done-ex"]');
+    if (doneBtn) {
+      completeExercise(+doneBtn.dataset.ex);
       return;
     }
 
@@ -330,6 +351,7 @@ function setupCarouselEvents() {
         s.feito = false;
         check.classList.remove("checked");
         updateProgress();
+        persistSession();
       } else if (!activeTimer) {
         startSeriesFlow(exIdx, serieIdx);
       }
@@ -344,6 +366,7 @@ function setupCarouselEvents() {
       pill.parentElement
         .querySelectorAll(".rep-pill")
         .forEach((p) => p.classList.toggle("active", p === pill));
+      persistSession();
       return;
     }
 
@@ -355,8 +378,9 @@ function setupCarouselEvents() {
       const cur = s.peso ?? 0;
       const delta = wBtn.dataset.action === "inc" ? 1 : -1;
       s.peso = Math.max(0, cur + delta);
-      wBtn.parentElement.querySelector(".weight-value").textContent =
-        s.peso + " kg";
+      const input = wBtn.parentElement.querySelector(".weight-value");
+      if (input) input.value = s.peso;
+      persistSession();
       return;
     }
 
@@ -368,6 +392,55 @@ function setupCarouselEvents() {
       changeSeriesCount(exIdx, delta, card);
     }
   });
+
+  // #1: digitar peso diretamente
+  carousel.addEventListener("input", (e) => {
+    const wInput = e.target.closest(".weight-value");
+    if (!wInput) return;
+    const exIdx = +wInput.dataset.ex;
+    const serieIdx = +wInput.dataset.serie;
+    const s = session.exercicios[exIdx]?.series?.[serieIdx];
+    if (!s) return;
+    const raw = wInput.value;
+    if (raw === "") s.peso = 0;
+    else {
+      const v = Number(raw);
+      s.peso = isNaN(v) ? 0 : Math.max(0, v);
+    }
+    persistSession();
+  });
+
+  // normaliza o valor ao sair do campo
+  carousel.addEventListener("focusout", (e) => {
+    const wInput = e.target.closest(".weight-value");
+    if (!wInput) return;
+    const exIdx = +wInput.dataset.ex;
+    const serieIdx = +wInput.dataset.serie;
+    const s = session.exercicios[exIdx]?.series?.[serieIdx];
+    if (s) wInput.value = s.peso ?? 0;
+  });
+}
+
+// #2: navega para o próximo exercício
+function scrollToNextExercise(idx) {
+  const next = document.querySelector(`.exercise-card[data-ex="${idx + 1}"]`);
+  if (next) {
+    next.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
+}
+
+// #3: marca todas as séries como feitas (sem timer)
+function completeExercise(exIdx) {
+  const ex = session.exercicios[exIdx];
+  if (!ex) return;
+  ex.series.forEach((s) => (s.feito = true));
+  const card = document.querySelector(`.exercise-card[data-ex="${exIdx}"]`);
+  if (card) {
+    card.querySelectorAll(".check-btn").forEach((b) => b.classList.add("checked"));
+  }
+  updateProgress();
+  persistSession();
+  scrollToNextExercise(exIdx);
 }
 
 function changeSeriesCount(exIdx, delta, cardEl) {
@@ -394,15 +467,13 @@ function changeSeriesCount(exIdx, delta, cardEl) {
   setupCarouselObserver();
   setupSeriesCarouselObserver();
   updateProgress();
+  persistSession();
 }
 
 function updateProgress() {
   const total = session.exercicios.length;
-  const done = session.exercicios.filter((ex) =>
-    ex.series.some((s) => s.feito),
-  ).length;
-  document.getElementById("workout-progress").textContent =
-    `${done} de ${total} feitos`;
+  const done = session.exercicios.filter((ex) => ex.series.some((s) => s.feito)).length;
+  document.getElementById("workout-progress").textContent = `${done} de ${total} feitos`;
 }
 
 function renderDots() {
@@ -421,17 +492,13 @@ function setupCarouselObserver() {
       entries.forEach((entry) => {
         if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
           const idx = +entry.target.dataset.ex;
-          document
-            .querySelectorAll(".dot")
-            .forEach((d, i) => d.classList.toggle("active", i === idx));
+          document.querySelectorAll(".dot").forEach((d, i) => d.classList.toggle("active", i === idx));
         }
       });
     },
     { root: carousel, threshold: 0.6 },
   );
-  carousel
-    .querySelectorAll(".exercise-card")
-    .forEach((c) => carouselObserver.observe(c));
+  carousel.querySelectorAll(".exercise-card").forEach((c) => carouselObserver.observe(c));
 }
 
 function setupSeriesCarouselObserver() {
@@ -450,9 +517,7 @@ function setupSeriesCarouselObserver() {
       },
       { root: carousel, threshold: 0.6 },
     );
-    carousel
-      .querySelectorAll(".serie-slide")
-      .forEach((s) => observer.observe(s));
+    carousel.querySelectorAll(".serie-slide").forEach((s) => observer.observe(s));
   });
 }
 
@@ -475,6 +540,7 @@ async function finalizarTreino() {
   };
   DATA = await appendHistorico(registro);
   session = null;
+  clearSession(); // #4
   renderHome();
   renderHistory();
   showScreen("home");
@@ -486,21 +552,16 @@ function voltarDoTreino() {
     return;
   abortTimer();
   session = null;
+  clearSession(); // #4
   showScreen("home");
 }
 
 // ===== HISTÓRICO =====
 function renderHistory() {
-  if (!DATA) {
-    setTimeout(renderHistory, 100);
-    return;
-  }
+  if (!DATA) { setTimeout(renderHistory, 100); return; }
   const list = document.getElementById("history-list");
   const sub = document.getElementById("history-sub");
-  if (!list || !sub) {
-    setTimeout(renderHistory, 100);
-    return;
-  }
+  if (!list || !sub) { setTimeout(renderHistory, 100); return; }
 
   list.innerHTML = "";
   const hist = Array.isArray(DATA.historico) ? DATA.historico : [];
@@ -511,8 +572,7 @@ function renderHistory() {
       : `${total} treino${total > 1 ? "s" : ""} registrado${total > 1 ? "s" : ""}`;
 
   if (total === 0) {
-    list.innerHTML =
-      '<p class="empty">Seus treinos finalizados aparecerão aqui.</p>';
+    list.innerHTML = '<p class="empty">Seus treinos finalizados aparecerão aqui.</p>';
     return;
   }
 
@@ -545,8 +605,7 @@ function abrirDetalheHistorico(idx) {
   const reg = (DATA.historico || [])[idx];
   if (!reg) return;
   const d = new Date(reg.data);
-  document.getElementById("modal-history-title").textContent =
-    reg.treinoNome || "Treino";
+  document.getElementById("modal-history-title").textContent = reg.treinoNome || "Treino";
   const exs = Array.isArray(reg.exercicios) ? reg.exercicios : [];
   document.getElementById("modal-history-body").innerHTML = `
     <p style="color:var(--text-muted);font-size:.85rem;margin:0 0 12px;">
@@ -612,9 +671,7 @@ function abrirModalTreino(treinoId) {
     nome: t ? t.nome : "",
     exercicios: t ? JSON.parse(JSON.stringify(t.exercicios)) : [],
   };
-  document.getElementById("modal-edit-title").textContent = isNovo
-    ? "Novo treino"
-    : "Editar treino";
+  document.getElementById("modal-edit-title").textContent = isNovo ? "Novo treino" : "Editar treino";
   renderTreinoBody();
   document.getElementById("modal-edit").classList.add("active");
 }
@@ -644,24 +701,17 @@ function renderTreinoBody() {
 
     enableDragReorder(document.getElementById("edit-ex-list"), () => {
       const rows = [...document.querySelectorAll("#edit-ex-list [data-idx]")];
-      editTreinoDraft.exercicios = rows.map(
-        (r) => editTreinoDraft.exercicios[+r.dataset.idx],
-      );
+      editTreinoDraft.exercicios = rows.map((r) => editTreinoDraft.exercicios[+r.dataset.idx]);
       renderTreinoBody();
     });
 
-    // inputs
     document.querySelectorAll("#edit-ex-list .edit-ex-row").forEach((row) => {
       const idx = +row.dataset.idx;
       row.querySelector(".ex-series").oninput = (e) => {
-        editTreinoDraft.exercicios[idx].series = Math.max(
-          1,
-          +e.target.value || 1,
-        );
+        editTreinoDraft.exercicios[idx].series = Math.max(1, +e.target.value || 1);
       };
       row.querySelector(".ex-peso").oninput = (e) => {
-        editTreinoDraft.exercicios[idx].pesoSugerido =
-          e.target.value === "" ? null : Number(e.target.value);
+        editTreinoDraft.exercicios[idx].pesoSugerido = e.target.value === "" ? null : Number(e.target.value);
       };
       row.querySelector(".btn-remove").onclick = () => {
         editTreinoDraft.exercicios.splice(idx, 1);
@@ -670,8 +720,7 @@ function renderTreinoBody() {
     });
   }
 
-  document.getElementById("edit-treino-nome").oninput = (e) =>
-    (editTreinoDraft.nome = e.target.value);
+  document.getElementById("edit-treino-nome").oninput = (e) => (editTreinoDraft.nome = e.target.value);
 }
 
 function renderEditExRow(ex, i) {
@@ -727,29 +776,22 @@ function enableDragReorder(listEl, onEnd) {
     initialTops = rects.map((r) => r.top);
     dragOriginalIdx = initialOrder.indexOf(dragEl);
     dragHeight = rects[dragOriginalIdx].height;
-    gap =
-      rects.length > 1
-        ? Math.max(0, rects[1].top - rects[0].top - rects[0].height)
-        : 0;
+    gap = rects.length > 1 ? Math.max(0, rects[1].top - rects[0].top - rects[0].height) : 0;
     targetIdx = dragOriginalIdx;
 
-    // O elemento arrastado: sem transição (precisa seguir o dedo 1:1)
     dragEl.style.transition = "none";
     dragEl.style.zIndex = "10";
     dragEl.style.position = "relative";
     dragEl.style.willChange = "transform";
     dragEl.classList.add("dragging");
 
-    // Os outros: transição pra deslizar quando mudam de posição
     initialOrder.forEach((r) => {
       if (r === dragEl) return;
       r.style.transition = "transform 220ms cubic-bezier(.2,.7,.2,1)";
       r.style.willChange = "transform";
     });
 
-    try {
-      listEl.setPointerCapture(e.pointerId);
-    } catch {}
+    try { listEl.setPointerCapture(e.pointerId); } catch {}
     e.preventDefault();
   };
 
@@ -760,10 +802,8 @@ function enableDragReorder(listEl, onEnd) {
     dy = e.clientY - startY;
     dragEl.style.transform = `translateY(${dy}px) scale(1.02)`;
 
-    // Onde o centro do item arrastado está agora (visualmente)?
     const dragCenter = initialTops[dragOriginalIdx] + dragHeight / 2 + dy;
 
-    // Em que posição ele seria inserido (entre os "outros")?
     let newTarget = 0;
     for (let i = 0; i < initialOrder.length; i++) {
       if (initialOrder[i] === dragEl) continue;
@@ -775,7 +815,6 @@ function enableDragReorder(listEl, onEnd) {
     if (newTarget === targetIdx) return;
     targetIdx = newTarget;
 
-    // Empurra os outros pra abrir/fechar o "buraco"
     const shift = dragHeight + gap;
     initialOrder.forEach((row, idx) => {
       if (row === dragEl) return;
@@ -789,15 +828,9 @@ function enableDragReorder(listEl, onEnd) {
   const finishDrag = () => {
     if (!dragEl) return;
 
-    // Reconstrói a ordem final
     const others = initialOrder.filter((r) => r !== dragEl);
-    const finalOrder = [
-      ...others.slice(0, targetIdx),
-      dragEl,
-      ...others.slice(targetIdx),
-    ];
+    const finalOrder = [...others.slice(0, targetIdx), dragEl, ...others.slice(targetIdx)];
 
-    // Limpa estilos inline
     initialOrder.forEach((r) => {
       r.style.transition = "";
       r.style.transform = "";
@@ -809,7 +842,6 @@ function enableDragReorder(listEl, onEnd) {
     dragEl.style.willChange = "";
     dragEl.classList.remove("dragging");
 
-    // Reordena o DOM (o onEnd re-renderiza logo em seguida)
     finalOrder.forEach((r) => listEl.appendChild(r));
 
     dragEl = null;
@@ -869,11 +901,7 @@ function renderPickerList() {
   const list = document.getElementById("picker-list");
   const busca = pickerState.busca.trim().toLowerCase();
   const items = EXERCISE_LIBRARY.filter((e) => {
-    if (
-      pickerState.grupoAtivo !== "todos" &&
-      e.grupo !== pickerState.grupoAtivo
-    )
-      return false;
+    if (pickerState.grupoAtivo !== "todos" && e.grupo !== pickerState.grupoAtivo) return false;
     if (busca && !e.nome.toLowerCase().includes(busca)) return false;
     return true;
   });
@@ -935,8 +963,7 @@ function renderPickerList() {
 
 function updatePickerCount() {
   const el = document.getElementById("picker-count");
-  if (el && pickerState)
-    el.textContent = `${pickerState.selecionados.length} selecionado(s)`;
+  if (el && pickerState) el.textContent = `${pickerState.selecionados.length} selecionado(s)`;
 }
 
 function confirmarPicker() {
@@ -946,7 +973,6 @@ function confirmarPicker() {
   const newList = [];
   const added = new Set();
 
-  // mantém os já existentes que ainda estão selecionados, na ordem atual
   existing.forEach((ex) => {
     if (sel.includes(ex.libId) && !added.has(ex.libId)) {
       newList.push(ex);
@@ -954,7 +980,6 @@ function confirmarPicker() {
     }
   });
 
-  // adiciona os novos na ordem em que foram marcados
   sel.forEach((libId) => {
     if (!added.has(libId)) {
       const lib = getLibExercise(libId);
@@ -978,10 +1003,7 @@ function confirmarPicker() {
 // ===== SALVAR TREINO =====
 async function salvarTreino() {
   const nome = (editTreinoDraft.nome || "").trim();
-  if (!nome) {
-    alert("Dê um nome ao treino.");
-    return;
-  }
+  if (!nome) { alert("Dê um nome ao treino."); return; }
   if (editTreinoDraft.exercicios.length === 0) {
     alert("Adicione pelo menos um exercício.");
     return;
@@ -1079,12 +1101,15 @@ function chooseRestTime(sec) {
   renderTimerStage();
 }
 
-function skipToFinish() {
-  if (activeTimer) finishSeriesFlow(true);
+// #5: ajuste de ±10s durante o descanso
+function adjustRestTime(deltaSec) {
+  if (!activeTimer || activeTimer.stage !== "rest") return;
+  activeTimer.endAt = Math.max(Date.now(), activeTimer.endAt + deltaSec * 1000);
+  tickTimer();
 }
-function cancelTimer() {
-  finishSeriesFlow(false);
-}
+
+function skipToFinish() { if (activeTimer) finishSeriesFlow(true); }
+function cancelTimer() { finishSeriesFlow(false); }
 
 function abortTimer() {
   if (!activeTimer) return;
@@ -1109,20 +1134,15 @@ function finishSeriesFlow(validate) {
   );
   if (check) check.classList.add("checked");
   updateProgress();
+  persistSession(); // #4
 
-  // Auto-avança pra próxima série
   const ex = session.exercicios[exIdx];
   if (ex && serieIdx + 1 < ex.series.length) {
     setTimeout(() => {
       const slide = document.querySelector(
         `.series-carousel[data-ex="${exIdx}"] [data-serie="${serieIdx + 1}"]`,
       );
-      if (slide)
-        slide.scrollIntoView({
-          behavior: "smooth",
-          inline: "center",
-          block: "nearest",
-        });
+      if (slide) slide.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
     }, 150);
   }
 }
