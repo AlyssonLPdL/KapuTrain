@@ -1004,3 +1004,102 @@ body.workout-active .bottom-nav { display: none; }
 body.workout-active .screen {
   padding-bottom: calc(28px + var(--safe-bot) + 20px);
 }
+/* ===== Ajuste do Input de Peso ===== */
+
+/* Container dos botões -, input e + */
+.weight-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* A "caixa" que agora tem a borda e o fundo */
+.weight-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0a0f; /* Cor de fundo do seu tema */
+  border: 1px solid #ffffff; /* Borda branca como na sua imagem */
+  border-radius: 12px;
+  padding: 0 12px;
+  height: 40px; /* Mesma altura dos botões - e + */
+  box-sizing: border-box;
+  min-width: 100px;
+}
+
+/* O input em si fica transparente e sem borda */
+.weight-input-wrap .weight-value {
+  width: 40px;
+  text-align: right; /* Alinha o número à direita, colado no "kg" */
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 700;
+  padding: 0;
+  margin: 0;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Remove as setinhas do input number no Chrome/Safari/Edge */
+.weight-input-wrap .weight-value::-webkit-outer-spin-button,
+.weight-input-wrap .weight-value::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* O "kg" agora fica dentro da caixa, ao lado do número */
+.weight-unit {
+  color: #888;
+  font-size: 0.9rem;
+  font-weight: 500;
+  margin-left: 4px;
+  pointer-events: none; /* Para o clique ir direto no input */
+}
+
+/* ===== Ações rápidas no card-top (#2 e #3) ===== */
+.card-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn-quick {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.15);
+  color: inherit;
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: .8rem;
+  cursor: pointer;
+  line-height: 1;
+  min-width: 30px;
+}
+.btn-quick:active { transform: scale(0.94); }
+.btn-quick-done {
+  background: rgba(34, 197, 94, 0.15);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #4ade80;
+}
+
+/* ===== Ajuste do descanso ±10s (#5) ===== */
+.timer-adjust {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin: 14px 0 8px;
+}
+.timer-adj-btn {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  color: inherit;
+  border-radius: 10px;
+  padding: 8px 18px;
+  font-size: .95rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.timer-adj-btn:active { transform: scale(0.94); }
