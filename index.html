@@ -144,12 +144,28 @@
         ✕
       </button>
 
+      <!-- Etapa 1: prepare-se (10s) -->
       <div class="timer-stage" id="timer-stage-prep">
         <p class="timer-kicker">PREPARE-SE</p>
         <div class="timer-big" id="timer-prep-num">10</div>
         <p class="timer-hint">Série em execução</p>
       </div>
 
+      <!-- Etapa 2: escolha do descanso -->
+      <div class="timer-stage" id="timer-stage-options" style="display: none">
+        <p class="timer-kicker">DESCANSO</p>
+        <h2 class="timer-title">Quanto tempo?</h2>
+        <div class="timer-option-grid">
+          <button class="timer-option" data-sec="60">1 minuto</button>
+          <button class="timer-option" data-sec="90">1 minuto e 30s</button>
+          <button class="timer-option" data-sec="120">2 minutos</button>
+        </div>
+        <button class="timer-link" id="timer-skip-options">
+          Pular descanso
+        </button>
+      </div>
+
+      <!-- Etapa 3: descanso com +/- 10s -->
       <div class="timer-stage" id="timer-stage-rest" style="display: none">
         <p class="timer-kicker">DESCANSO</p>
         <div class="timer-big" id="timer-rest-num">1:00</div>
@@ -169,12 +185,6 @@
             +10s
           </button>
         </div>
-        <button class="timer-link" id="timer-skip-rest">Concluir agora</button>
-      </div>
-
-      <div class="timer-stage" id="timer-stage-rest" style="display: none">
-        <p class="timer-kicker">DESCANSO</p>
-        <div class="timer-big" id="timer-rest-num">1:00</div>
         <button class="timer-link" id="timer-skip-rest">Concluir agora</button>
       </div>
     </div>
