@@ -9,6 +9,7 @@ const screens = {
   home: document.getElementById("screen-home"),
   workout: document.getElementById("screen-workout"),
   history: document.getElementById("screen-history"),
+  progress: document.getElementById("screen-progress"),
 };
 
 // ===== HELPERS =====
@@ -16,7 +17,9 @@ function escape(s) {
   return String(s ?? "").replace(
     /[&<>"']/g,
     (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
   );
 }
 function getLibExercise(libId) {
@@ -45,7 +48,11 @@ function showScreen(name) {
     b.classList.toggle("active", b.dataset.screen === name);
   });
   if (name === "history") {
-    try { renderHistory(); } catch (e) { console.error(e); }
+    try {
+      renderHistory();
+    } catch (e) {
+      console.error(e);
+    }
   }
   window.scrollTo(0, 0);
 }
@@ -69,44 +76,75 @@ async function init() {
       showScreen(target);
       if (target === "history") renderHistory();
       if (target === "home") renderHome();
+      if (target === "progress") renderProgress(); // <- Adicione esta linha
     });
   });
 
   // Home
-  document.getElementById("btn-novo-treino").addEventListener("click", () => abrirModalTreino(null));
+  document
+    .getElementById("btn-novo-treino")
+    .addEventListener("click", () => abrirModalTreino(null));
 
   // Workout
-  document.getElementById("btn-voltar").addEventListener("click", voltarDoTreino);
+  document
+    .getElementById("btn-voltar")
+    .addEventListener("click", voltarDoTreino);
   document.getElementById("btn-editar").addEventListener("click", () => {
     if (session) abrirModalTreino(session.treinoId);
   });
-  document.getElementById("btn-finalizar").addEventListener("click", finalizarTreino);
+  document
+    .getElementById("btn-finalizar")
+    .addEventListener("click", finalizarTreino);
   setupCarouselEvents();
 
   // Edit modal
-  document.getElementById("modal-edit-close").addEventListener("click", () => fecharModal("modal-edit"));
-  document.getElementById("btn-add-ex-lib").addEventListener("click", abrirPicker);
-  document.getElementById("btn-save-edit").addEventListener("click", salvarTreino);
+  document
+    .getElementById("modal-edit-close")
+    .addEventListener("click", () => fecharModal("modal-edit"));
+  document
+    .getElementById("btn-add-ex-lib")
+    .addEventListener("click", abrirPicker);
+  document
+    .getElementById("btn-save-edit")
+    .addEventListener("click", salvarTreino);
 
   // Picker
-  document.getElementById("modal-picker-close").addEventListener("click", () => {
-    pickerState = null;
-    fecharModal("modal-picker");
-  });
-  document.getElementById("btn-picker-confirm").addEventListener("click", confirmarPicker);
+  document
+    .getElementById("modal-picker-close")
+    .addEventListener("click", () => {
+      pickerState = null;
+      fecharModal("modal-picker");
+    });
+  document
+    .getElementById("btn-picker-confirm")
+    .addEventListener("click", confirmarPicker);
 
   // History info
-  document.getElementById("modal-history-close").addEventListener("click", () => fecharModal("modal-history"));
-  document.getElementById("modal-info-close").addEventListener("click", () => fecharModal("modal-info"));
+  document
+    .getElementById("modal-history-close")
+    .addEventListener("click", () => fecharModal("modal-history"));
+  document
+    .getElementById("modal-info-close")
+    .addEventListener("click", () => fecharModal("modal-info"));
 
   // Timer
-  document.getElementById("timer-cancel").addEventListener("click", cancelTimer);
-  document.getElementById("timer-skip-options").addEventListener("click", skipToFinish);
-  document.getElementById("timer-skip-rest").addEventListener("click", skipToFinish);
-  
+  document
+    .getElementById("timer-cancel")
+    .addEventListener("click", cancelTimer);
+  document
+    .getElementById("timer-skip-options")
+    .addEventListener("click", skipToFinish);
+  document
+    .getElementById("timer-skip-rest")
+    .addEventListener("click", skipToFinish);
+
   // #5: +10s / -10s no descanso
-  document.getElementById("timer-plus-10")?.addEventListener("click", () => adjustRestTime(10));
-  document.getElementById("timer-minus-10")?.addEventListener("click", () => adjustRestTime(-10));
+  document
+    .getElementById("timer-plus-10")
+    ?.addEventListener("click", () => adjustRestTime(10));
+  document
+    .getElementById("timer-minus-10")
+    ?.addEventListener("click", () => adjustRestTime(-10));
   document.querySelectorAll(".timer-option").forEach((btn) => {
     btn.addEventListener("click", () => chooseRestTime(+btn.dataset.sec));
   });
@@ -123,7 +161,11 @@ async function init() {
 
   // #4: aviso ao fechar/recarregar com progresso
   window.addEventListener("beforeunload", (e) => {
-    if (session && session.exercicios && session.exercicios.some(ex => ex.series.some(s => s.feito))) {
+    if (
+      session &&
+      session.exercicios &&
+      session.exercicios.some((ex) => ex.series.some((s) => s.feito))
+    ) {
       e.preventDefault();
       e.returnValue = "";
     }
@@ -426,7 +468,11 @@ function setupCarouselEvents() {
 function scrollToNextExercise(idx) {
   const next = document.querySelector(`.exercise-card[data-ex="${idx + 1}"]`);
   if (next) {
-    next.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    next.scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
   }
 }
 
@@ -437,7 +483,9 @@ function completeExercise(exIdx) {
   ex.series.forEach((s) => (s.feito = true));
   const card = document.querySelector(`.exercise-card[data-ex="${exIdx}"]`);
   if (card) {
-    card.querySelectorAll(".check-btn").forEach((b) => b.classList.add("checked"));
+    card
+      .querySelectorAll(".check-btn")
+      .forEach((b) => b.classList.add("checked"));
   }
   updateProgress();
   persistSession();
@@ -473,8 +521,11 @@ function changeSeriesCount(exIdx, delta, cardEl) {
 
 function updateProgress() {
   const total = session.exercicios.length;
-  const done = session.exercicios.filter((ex) => ex.series.some((s) => s.feito)).length;
-  document.getElementById("workout-progress").textContent = `${done} de ${total} feitos`;
+  const done = session.exercicios.filter((ex) =>
+    ex.series.some((s) => s.feito),
+  ).length;
+  document.getElementById("workout-progress").textContent =
+    `${done} de ${total} feitos`;
 }
 
 function renderDots() {
@@ -493,13 +544,17 @@ function setupCarouselObserver() {
       entries.forEach((entry) => {
         if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
           const idx = +entry.target.dataset.ex;
-          document.querySelectorAll(".dot").forEach((d, i) => d.classList.toggle("active", i === idx));
+          document
+            .querySelectorAll(".dot")
+            .forEach((d, i) => d.classList.toggle("active", i === idx));
         }
       });
     },
     { root: carousel, threshold: 0.6 },
   );
-  carousel.querySelectorAll(".exercise-card").forEach((c) => carouselObserver.observe(c));
+  carousel
+    .querySelectorAll(".exercise-card")
+    .forEach((c) => carouselObserver.observe(c));
 }
 
 function setupSeriesCarouselObserver() {
@@ -518,7 +573,9 @@ function setupSeriesCarouselObserver() {
       },
       { root: carousel, threshold: 0.6 },
     );
-    carousel.querySelectorAll(".serie-slide").forEach((s) => observer.observe(s));
+    carousel
+      .querySelectorAll(".serie-slide")
+      .forEach((s) => observer.observe(s));
   });
 }
 
@@ -559,10 +616,16 @@ function voltarDoTreino() {
 
 // ===== HISTÓRICO =====
 function renderHistory() {
-  if (!DATA) { setTimeout(renderHistory, 100); return; }
+  if (!DATA) {
+    setTimeout(renderHistory, 100);
+    return;
+  }
   const list = document.getElementById("history-list");
   const sub = document.getElementById("history-sub");
-  if (!list || !sub) { setTimeout(renderHistory, 100); return; }
+  if (!list || !sub) {
+    setTimeout(renderHistory, 100);
+    return;
+  }
 
   list.innerHTML = "";
   const hist = Array.isArray(DATA.historico) ? DATA.historico : [];
@@ -573,7 +636,8 @@ function renderHistory() {
       : `${total} treino${total > 1 ? "s" : ""} registrado${total > 1 ? "s" : ""}`;
 
   if (total === 0) {
-    list.innerHTML = '<p class="empty">Seus treinos finalizados aparecerão aqui.</p>';
+    list.innerHTML =
+      '<p class="empty">Seus treinos finalizados aparecerão aqui.</p>';
     return;
   }
 
@@ -602,11 +666,178 @@ function renderHistory() {
   });
 }
 
+// ===== PROGRESSO E ESTATÍSTICAS =====
+
+// Função para extrair o número médio de um range (ex: "8-10" -> 9, "10" -> 10)
+function parseReps(range) {
+  if (!range) return 0;
+  if (range.includes("-")) {
+    const [min, max] = range.replace(/[^0-9-]/g, "").split("-").map(Number);
+    return (min + max) / 2;
+  }
+  return Number(range.replace(/[^0-9]/g, "")) || 0;
+}
+
+function renderProgress() {
+  const main = document.getElementById("progress-list");
+  if (!DATA || !DATA.historico || DATA.historico.length === 0) {
+    main.innerHTML = '<p class="empty">Finalize alguns treinos para ver suas estatísticas aqui.</p>';
+    return;
+  }
+
+  const hist = DATA.historico; // Mais recente primeiro
+  let totalVolume = 0;
+  let totalSeriesFeitas = 0;
+  let totalSeriesPuladas = 0;
+  const prs = {};
+  const skipCount = {};
+
+  // Analisar cada treino no histórico
+  hist.forEach((reg) => {
+    const exs = Array.isArray(reg.exercicios) ? reg.exercicios : [];
+    exs.forEach((ex) => {
+      const isIso = ex.unidade === "seg";
+      let exFeitas = 0;
+      let exPuladas = 0;
+
+      (ex.series || []).forEach((s) => {
+        if (s.feito) {
+          exFeitas++;
+          totalSeriesFeitas++;
+          
+          // Calcular volume apenas para exercícios com peso
+          if (!isIso && s.peso > 0) {
+            const reps = parseReps(s.range);
+            totalVolume += (s.peso * reps);
+          }
+
+          // Verificar Recorde Pessoal (PR)
+          if (!isIso && s.peso > 0) {
+            const nomeEx = ex.nome || "Exercício Desconhecido";
+            if (!prs[nomeEx] || s.peso > prs[nomeEx]) {
+              prs[nomeEx] = s.peso;
+            }
+          }
+        } else {
+          exPuladas++;
+          totalSeriesPuladas++;
+        }
+      });
+
+      // Contar exercícios parcialmente ou totalmente pulados
+      if (exPuladas > 0) {
+        const nomeEx = ex.nome || "Exercício Desconhecido";
+        skipCount[nomeEx] = (skipCount[nomeEx] || 0) + 1;
+      }
+    });
+  });
+
+  // Formatar Volume (ex: 1.500 kg)
+  const volFormatted = totalVolume > 1000 
+    ? (totalVolume / 1000).toFixed(1) + "t" 
+    : Math.round(totalVolume) + "kg";
+
+  // Descobrir exercício mais pulado
+  let mostSkipped = null;
+  let maxSkips = 0;
+  Object.entries(skipCount).forEach(([nome, qtd]) => {
+    if (qtd > maxSkips) {
+      maxSkips = qtd;
+      mostSkipped = nome;
+    }
+  });
+
+  // Preparar Top 3 PRs (Recordes)
+  const topPRs = Object.entries(prs)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3);
+
+  // Calcular frequência das últimas 4 semanas
+  const now = new Date();
+  const weeklyData = [0, 0, 0, 0]; // 3 semanas atrás até a atual (index 3)
+  hist.forEach((reg) => {
+    const d = new Date(reg.data);
+    const diffTime = Math.abs(now - d);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const weekIdx = 3 - Math.floor(diffDays / 7);
+    
+    if (weekIdx >= 0 && weekIdx <= 3) {
+      weeklyData[weekIdx]++;
+    }
+  });
+
+  const maxWeekly = Math.max(...weeklyData, 1); // Evitar divisão por zero
+  const weekLabels = ["-3 sem", "-2 sem", "-1 sem", "Atual"];
+
+  // Montar o HTML
+  main.innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-value">${hist.length}</span>
+        <span class="stat-label">Treinos Feitos</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value">${volFormatted}</span>
+        <span class="stat-label">Volume Total</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value">${totalSeriesFeitas}</span>
+        <span class="stat-label">Séries Concluídas</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value">${totalSeriesPuladas}</span>
+        <span class="stat-label">Séries Puladas</span>
+      </div>
+    </div>
+
+    <div class="progress-section">
+      <h3>🔥 Frequência Recente</h3>
+      <div class="chart-bars">
+        ${weeklyData.map((count, i) => {
+          const height = (count / maxWeekly) * 100;
+          return `
+            <div class="chart-col">
+              <span class="chart-value">${count}</span>
+              <div class="chart-bar ${i === 3 ? 'active' : ''}" style="height: ${height}%"></div>
+              <span class="chart-label">${weekLabels[i]}</span>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    </div>
+
+    <div class="progress-section">
+      <h3>🏆 Top Recordes (PRs)</h3>
+      ${topPRs.length > 0 ? `
+        <div class="pr-list">
+          ${topPRs.map(([nome, peso]) => `
+            <div class="pr-row">
+              <span class="pr-name">${escape(nome)}</span>
+              <span class="pr-weight">${peso} kg</span>
+            </div>
+          `).join("")}
+        </div>
+      ` : '<p class="empty-mini">Nenhum peso registrado ainda.</p>'}
+    </div>
+
+    ${mostSkipped ? `
+    <div class="progress-section">
+      <h3>⚠️ Mais Pulado</h3>
+      <div class="pr-row" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2);">
+        <span class="pr-name">${escape(mostSkipped)}</span>
+        <span class="pr-weight" style="color: #ef4444;">${maxSkips}x pulado</span>
+      </div>
+    </div>
+    ` : ""}
+  `;
+}
+
 function abrirDetalheHistorico(idx) {
   const reg = (DATA.historico || [])[idx];
   if (!reg) return;
   const d = new Date(reg.data);
-  document.getElementById("modal-history-title").textContent = reg.treinoNome || "Treino";
+  document.getElementById("modal-history-title").textContent =
+    reg.treinoNome || "Treino";
   const exs = Array.isArray(reg.exercicios) ? reg.exercicios : [];
   document.getElementById("modal-history-body").innerHTML = `
     <p style="color:var(--text-muted);font-size:.85rem;margin:0 0 12px;">
@@ -672,7 +903,9 @@ function abrirModalTreino(treinoId) {
     nome: t ? t.nome : "",
     exercicios: t ? JSON.parse(JSON.stringify(t.exercicios)) : [],
   };
-  document.getElementById("modal-edit-title").textContent = isNovo ? "Novo treino" : "Editar treino";
+  document.getElementById("modal-edit-title").textContent = isNovo
+    ? "Novo treino"
+    : "Editar treino";
   renderTreinoBody();
   document.getElementById("modal-edit").classList.add("active");
 }
@@ -702,17 +935,23 @@ function renderTreinoBody() {
 
     enableDragReorder(document.getElementById("edit-ex-list"), () => {
       const rows = [...document.querySelectorAll("#edit-ex-list [data-idx]")];
-      editTreinoDraft.exercicios = rows.map((r) => editTreinoDraft.exercicios[+r.dataset.idx]);
+      editTreinoDraft.exercicios = rows.map(
+        (r) => editTreinoDraft.exercicios[+r.dataset.idx],
+      );
       renderTreinoBody();
     });
 
     document.querySelectorAll("#edit-ex-list .edit-ex-row").forEach((row) => {
       const idx = +row.dataset.idx;
       row.querySelector(".ex-series").oninput = (e) => {
-        editTreinoDraft.exercicios[idx].series = Math.max(1, +e.target.value || 1);
+        editTreinoDraft.exercicios[idx].series = Math.max(
+          1,
+          +e.target.value || 1,
+        );
       };
       row.querySelector(".ex-peso").oninput = (e) => {
-        editTreinoDraft.exercicios[idx].pesoSugerido = e.target.value === "" ? null : Number(e.target.value);
+        editTreinoDraft.exercicios[idx].pesoSugerido =
+          e.target.value === "" ? null : Number(e.target.value);
       };
       row.querySelector(".btn-remove").onclick = () => {
         editTreinoDraft.exercicios.splice(idx, 1);
@@ -721,7 +960,8 @@ function renderTreinoBody() {
     });
   }
 
-  document.getElementById("edit-treino-nome").oninput = (e) => (editTreinoDraft.nome = e.target.value);
+  document.getElementById("edit-treino-nome").oninput = (e) =>
+    (editTreinoDraft.nome = e.target.value);
 }
 
 function renderEditExRow(ex, i) {
@@ -777,7 +1017,10 @@ function enableDragReorder(listEl, onEnd) {
     initialTops = rects.map((r) => r.top);
     dragOriginalIdx = initialOrder.indexOf(dragEl);
     dragHeight = rects[dragOriginalIdx].height;
-    gap = rects.length > 1 ? Math.max(0, rects[1].top - rects[0].top - rects[0].height) : 0;
+    gap =
+      rects.length > 1
+        ? Math.max(0, rects[1].top - rects[0].top - rects[0].height)
+        : 0;
     targetIdx = dragOriginalIdx;
 
     dragEl.style.transition = "none";
@@ -792,7 +1035,9 @@ function enableDragReorder(listEl, onEnd) {
       r.style.willChange = "transform";
     });
 
-    try { listEl.setPointerCapture(e.pointerId); } catch {}
+    try {
+      listEl.setPointerCapture(e.pointerId);
+    } catch {}
     e.preventDefault();
   };
 
@@ -830,7 +1075,11 @@ function enableDragReorder(listEl, onEnd) {
     if (!dragEl) return;
 
     const others = initialOrder.filter((r) => r !== dragEl);
-    const finalOrder = [...others.slice(0, targetIdx), dragEl, ...others.slice(targetIdx)];
+    const finalOrder = [
+      ...others.slice(0, targetIdx),
+      dragEl,
+      ...others.slice(targetIdx),
+    ];
 
     initialOrder.forEach((r) => {
       r.style.transition = "";
@@ -902,7 +1151,11 @@ function renderPickerList() {
   const list = document.getElementById("picker-list");
   const busca = pickerState.busca.trim().toLowerCase();
   const items = EXERCISE_LIBRARY.filter((e) => {
-    if (pickerState.grupoAtivo !== "todos" && e.grupo !== pickerState.grupoAtivo) return false;
+    if (
+      pickerState.grupoAtivo !== "todos" &&
+      e.grupo !== pickerState.grupoAtivo
+    )
+      return false;
     if (busca && !e.nome.toLowerCase().includes(busca)) return false;
     return true;
   });
@@ -964,7 +1217,8 @@ function renderPickerList() {
 
 function updatePickerCount() {
   const el = document.getElementById("picker-count");
-  if (el && pickerState) el.textContent = `${pickerState.selecionados.length} selecionado(s)`;
+  if (el && pickerState)
+    el.textContent = `${pickerState.selecionados.length} selecionado(s)`;
 }
 
 function confirmarPicker() {
@@ -1004,7 +1258,10 @@ function confirmarPicker() {
 // ===== SALVAR TREINO =====
 async function salvarTreino() {
   const nome = (editTreinoDraft.nome || "").trim();
-  if (!nome) { alert("Dê um nome ao treino."); return; }
+  if (!nome) {
+    alert("Dê um nome ao treino.");
+    return;
+  }
   if (editTreinoDraft.exercicios.length === 0) {
     alert("Adicione pelo menos um exercício.");
     return;
@@ -1109,8 +1366,12 @@ function adjustRestTime(deltaSec) {
   tickTimer();
 }
 
-function skipToFinish() { if (activeTimer) finishSeriesFlow(true); }
-function cancelTimer() { finishSeriesFlow(false); }
+function skipToFinish() {
+  if (activeTimer) finishSeriesFlow(true);
+}
+function cancelTimer() {
+  finishSeriesFlow(false);
+}
 
 function abortTimer() {
   if (!activeTimer) return;
@@ -1143,7 +1404,12 @@ function finishSeriesFlow(validate) {
       const slide = document.querySelector(
         `.series-carousel[data-ex="${exIdx}"] [data-serie="${serieIdx + 1}"]`,
       );
-      if (slide) slide.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      if (slide)
+        slide.scrollIntoView({
+          behavior: "smooth",
+          inline: "center",
+          block: "nearest",
+        });
     }, 150);
   }
 }

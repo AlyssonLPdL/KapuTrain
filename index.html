@@ -59,10 +59,26 @@
       <main class="app-main" id="history-list"></main>
     </div>
 
+    <!-- PROGRESS -->
+    <div id="screen-progress" class="screen">
+      <header class="app-header">
+        <div>
+          <h1>Seu Progresso</h1>
+          <p class="header-sub">Análise baseada no seu histórico</p>
+        </div>
+      </header>
+      <main class="app-main" id="progress-list">
+        <!-- O conteúdo será gerado via JS -->
+      </main>
+    </div>
+
     <!-- BOTTOM NAV -->
     <nav class="bottom-nav" id="bottom-nav">
       <button class="nav-btn active" data-screen="home">
         <span class="nav-icon">🏋️</span><span>Treinos</span>
+      </button>
+      <button class="nav-btn" data-screen="progress">
+        <span class="nav-icon">📈</span><span>Progresso</span>
       </button>
       <button class="nav-btn" data-screen="history">
         <span class="nav-icon">📊</span><span>Histórico</span>
