@@ -1,6 +1,7 @@
 // app.js
 let DATA = null;
 let session = null;
+let selectedChartExercise = null;
 
 const RANGES_REPS = ["4-6", "6-8", "8-10", "10-12"];
 const RANGES_SEG = ["15-20s", "20-25s", "25-30s", "30-40s"];
@@ -231,6 +232,7 @@ function iniciarTreino(treinoId) {
   session = {
     treinoId,
     treinoNome: t.nome,
+    startTime: Date.now(),
     exercicios: t.exercicios.map((ex) => {
       const lib = getLibExercise(ex.libId);
       const ranges = getRanges(ex);
@@ -589,16 +591,22 @@ async function finalizarTreino() {
   }
   if (!confirm("Finalizar este treino e salvar no histórico?")) return;
 
+  const endTime = Date.now();
+  const duracaoMinutos = Math.round(
+    (endTime - (session.startTime || endTime)) / 60000,
+  );
+
   const registro = {
     data: new Date().toISOString(),
     treinoId: session.treinoId,
     treinoNome: session.treinoNome,
     exercicios: session.exercicios,
+    duracaoMinutos: duracaoMinutos, // <--- ADICIONE
     concluido: true,
   };
   DATA = await appendHistorico(registro);
   session = null;
-  clearSession(); // #4
+  clearSession();
   renderHome();
   renderHistory();
   showScreen("home");
@@ -608,9 +616,27 @@ function voltarDoTreino() {
   const algo = session.exercicios.some((ex) => ex.series.some((s) => s.feito));
   if (algo && !confirm("Sair sem finalizar? As marcações serão perdidas."))
     return;
+
+  // Se o usuário marcou algo mas desistiu, salvamos como incompleto
+  if (algo && session.startTime) {
+    const endTime = Date.now();
+    const duracaoMinutos = Math.round((endTime - session.startTime) / 60000);
+    const registro = {
+      data: new Date().toISOString(),
+      treinoId: session.treinoId,
+      treinoNome: session.treinoNome,
+      exercicios: session.exercicios,
+      duracaoMinutos: duracaoMinutos,
+      concluido: false, // <--- MARCA COMO INCOMPLETO
+    };
+    appendHistorico(registro).then((newData) => {
+      DATA = newData;
+    });
+  }
+
   abortTimer();
   session = null;
-  clearSession(); // #4
+  clearSession();
   showScreen("home");
 }
 
@@ -672,7 +698,10 @@ function renderHistory() {
 function parseReps(range) {
   if (!range) return 0;
   if (range.includes("-")) {
-    const [min, max] = range.replace(/[^0-9-]/g, "").split("-").map(Number);
+    const [min, max] = range
+      .replace(/[^0-9-]/g, "")
+      .split("-")
+      .map(Number);
     return (min + max) / 2;
   }
   return Number(range.replace(/[^0-9]/g, "")) || 0;
@@ -681,154 +710,371 @@ function parseReps(range) {
 function renderProgress() {
   const main = document.getElementById("progress-list");
   if (!DATA || !DATA.historico || DATA.historico.length === 0) {
-    main.innerHTML = '<p class="empty">Finalize alguns treinos para ver suas estatísticas aqui.</p>';
+    main.innerHTML =
+      '<p class="empty">Finalize alguns treinos para ver suas estatísticas aqui.</p>';
     return;
   }
 
-  const hist = DATA.historico; // Mais recente primeiro
+  const hist = DATA.historico;
   let totalVolume = 0;
   let totalSeriesFeitas = 0;
   let totalSeriesPuladas = 0;
+  let totalTempoMinutos = 0;
+  let treinosConcluidos = 0;
+  let treinosAbandonados = 0;
   const prs = {};
-  const skipCount = {};
+  const gruposCount = {};
+  const exerciciosSet = new Set();
+  const todasAsDatas = new Set();
 
-  // Analisar cada treino no histórico
+  // 1. Processar dados gerais
   hist.forEach((reg) => {
-    const exs = Array.isArray(reg.exercicios) ? reg.exercicios : [];
-    exs.forEach((ex) => {
+    if (reg.concluido === false) treinosAbandonados++;
+    else treinosConcluidos++;
+
+    if (reg.duracaoMinutos) totalTempoMinutos += reg.duracaoMinutos;
+
+    // Salva o dia (YYYY-MM-DD) para o Heatmap e Streak
+    const diaStr = new Date(reg.data).toISOString().split("T")[0];
+    todasAsDatas.add(diaStr);
+
+    (reg.exercicios || []).forEach((ex) => {
       const isIso = ex.unidade === "seg";
-      let exFeitas = 0;
-      let exPuladas = 0;
+      const grupo = ex.grupo || "Outros";
+      exerciciosSet.add(ex.nome);
 
       (ex.series || []).forEach((s) => {
         if (s.feito) {
-          exFeitas++;
           totalSeriesFeitas++;
-          
-          // Calcular volume apenas para exercícios com peso
+          gruposCount[grupo] = (gruposCount[grupo] || 0) + 1;
+
           if (!isIso && s.peso > 0) {
             const reps = parseReps(s.range);
-            totalVolume += (s.peso * reps);
-          }
+            totalVolume += s.peso * reps;
 
-          // Verificar Recorde Pessoal (PR)
-          if (!isIso && s.peso > 0) {
-            const nomeEx = ex.nome || "Exercício Desconhecido";
-            if (!prs[nomeEx] || s.peso > prs[nomeEx]) {
-              prs[nomeEx] = s.peso;
+            if (!prs[ex.nome] || s.peso > prs[ex.nome]) {
+              prs[ex.nome] = s.peso;
             }
           }
         } else {
-          exPuladas++;
           totalSeriesPuladas++;
         }
       });
-
-      // Contar exercícios parcialmente ou totalmente pulados
-      if (exPuladas > 0) {
-        const nomeEx = ex.nome || "Exercício Desconhecido";
-        skipCount[nomeEx] = (skipCount[nomeEx] || 0) + 1;
-      }
     });
   });
 
-  // Formatar Volume (ex: 1.500 kg)
-  const volFormatted = totalVolume > 1000 
-    ? (totalVolume / 1000).toFixed(1) + "t" 
-    : Math.round(totalVolume) + "kg";
+  // 2. Calcular Streak (Ofensiva)
+  const datasArray = Array.from(todasAsDatas).sort(
+    (a, b) => new Date(b) - new Date(a),
+  );
+  let streak = 0;
+  let checkDate = new Date();
+  checkDate.setHours(0, 0, 0, 0);
 
-  // Descobrir exercício mais pulado
-  let mostSkipped = null;
-  let maxSkips = 0;
-  Object.entries(skipCount).forEach(([nome, qtd]) => {
-    if (qtd > maxSkips) {
-      maxSkips = qtd;
-      mostSkipped = nome;
+  const hojeStr = checkDate.toISOString().split("T")[0];
+  const ontem = new Date(checkDate);
+  ontem.setDate(ontem.getDate() - 1);
+  const ontemStr = ontem.toISOString().split("T")[0];
+
+  if (datasArray.includes(hojeStr) || datasArray.includes(ontemStr)) {
+    let current = datasArray.includes(hojeStr) ? checkDate : ontem;
+    for (let i = 0; i < datasArray.length; i++) {
+      const dStr = current.toISOString().split("T")[0];
+      if (datasArray.includes(dStr)) {
+        streak++;
+        current.setDate(current.getDate() - 1);
+      } else {
+        break;
+      }
     }
-  });
+  }
 
-  // Preparar Top 3 PRs (Recordes)
-  const topPRs = Object.entries(prs)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3);
+  // 3. Formatar Tempo e Volume
+  const horas = Math.floor(totalTempoMinutos / 60);
+  const mins = totalTempoMinutos % 60;
+  const tempoTotalStr = horas > 0 ? `${horas}h ${mins}m` : `${mins}m`;
+  const tempoMedio = Math.round(totalTempoMinutos / (treinosConcluidos || 1));
+  const volFormatted =
+    totalVolume > 1000
+      ? (totalVolume / 1000).toFixed(1) + "t"
+      : Math.round(totalVolume) + "kg";
 
-  // Calcular frequência das últimas 4 semanas
-  const now = new Date();
-  const weeklyData = [0, 0, 0, 0]; // 3 semanas atrás até a atual (index 3)
-  hist.forEach((reg) => {
-    const d = new Date(reg.data);
-    const diffTime = Math.abs(now - d);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    const weekIdx = 3 - Math.floor(diffDays / 7);
-    
-    if (weekIdx >= 0 && weekIdx <= 3) {
-      weeklyData[weekIdx]++;
-    }
-  });
-
-  const maxWeekly = Math.max(...weeklyData, 1); // Evitar divisão por zero
-  const weekLabels = ["-3 sem", "-2 sem", "-1 sem", "Atual"];
-
-  // Montar o HTML
+  // 4. Montar HTML dos Cards Principais
   main.innerHTML = `
     <div class="stats-grid">
       <div class="stat-card">
-        <span class="stat-value">${hist.length}</span>
-        <span class="stat-label">Treinos Feitos</span>
+        <span class="stat-value">${streak} 🔥</span>
+        <span class="stat-label">Dias Seguidos</span>
       </div>
       <div class="stat-card">
         <span class="stat-value">${volFormatted}</span>
         <span class="stat-label">Volume Total</span>
       </div>
       <div class="stat-card">
-        <span class="stat-value">${totalSeriesFeitas}</span>
-        <span class="stat-label">Séries Concluídas</span>
+        <span class="stat-value">${tempoTotalStr}</span>
+        <span class="stat-label">Ferro na Mão</span>
       </div>
       <div class="stat-card">
-        <span class="stat-value">${totalSeriesPuladas}</span>
-        <span class="stat-label">Séries Puladas</span>
+        <span class="stat-value">${tempoMedio} min</span>
+        <span class="stat-label">Média por Treino</span>
       </div>
     </div>
 
     <div class="progress-section">
-      <h3>🔥 Frequência Recente</h3>
-      <div class="chart-bars">
-        ${weeklyData.map((count, i) => {
-          const height = (count / maxWeekly) * 100;
-          return `
-            <div class="chart-col">
-              <span class="chart-value">${count}</span>
-              <div class="chart-bar ${i === 3 ? 'active' : ''}" style="height: ${height}%"></div>
-              <span class="chart-label">${weekLabels[i]}</span>
+      <h3>📅 Heatmap de Consistência</h3>
+      <div class="heatmap-wrap" id="heatmap-container"></div>
+    </div>
+
+    <div class="progress-section">
+      <h3>🎯 Equilíbrio Muscular</h3>
+      <div class="muscle-bars">
+        ${Object.entries(gruposCount)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([grupo, qtd]) => {
+            const max = Math.max(...Object.values(gruposCount));
+            const pct = (qtd / max) * 100;
+            return `
+            <div class="muscle-row">
+              <div class="muscle-label"><span>${escape(GRUPOS[grupo] || grupo)}</span><span>${qtd} séries</span></div>
+              <div class="muscle-bar-bg"><div class="muscle-bar-fill" style="width: ${pct}%"></div></div>
             </div>
           `;
-        }).join("")}
+          })
+          .join("")}
+      </div>
+    </div>
+
+    <div class="progress-section">
+      <h3>📈 Evolução de Carga</h3>
+      <select id="exercise-chart-select" class="form-select">
+        <option value="">Selecione um exercício...</option>
+        ${Array.from(exerciciosSet)
+          .sort()
+          .map((ex) => `<option value="${ex}">${ex}</option>`)
+          .join("")}
+      </select>
+      <div class="chart-container" id="line-chart-container">
+        <p class="empty-mini">Selecione um exercício acima para ver o gráfico.</p>
       </div>
     </div>
 
     <div class="progress-section">
       <h3>🏆 Top Recordes (PRs)</h3>
-      ${topPRs.length > 0 ? `
-        <div class="pr-list">
-          ${topPRs.map(([nome, peso]) => `
-            <div class="pr-row">
-              <span class="pr-name">${escape(nome)}</span>
-              <span class="pr-weight">${peso} kg</span>
-            </div>
-          `).join("")}
-        </div>
-      ` : '<p class="empty-mini">Nenhum peso registrado ainda.</p>'}
-    </div>
-
-    ${mostSkipped ? `
-    <div class="progress-section">
-      <h3>⚠️ Mais Pulado</h3>
-      <div class="pr-row" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2);">
-        <span class="pr-name">${escape(mostSkipped)}</span>
-        <span class="pr-weight" style="color: #ef4444;">${maxSkips}x pulado</span>
+      <div class="pr-list">
+        ${
+          Object.entries(prs)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(
+              ([nome, peso]) => `
+          <div class="pr-row">
+            <span class="pr-name">${escape(nome)}</span>
+            <span class="pr-weight">${peso} kg</span>
+          </div>
+        `,
+            )
+            .join("") || '<p class="empty-mini">Sem dados de peso ainda.</p>'
+        }
       </div>
     </div>
-    ` : ""}
+
+    <div class="progress-section">
+      <h3>⚖️ Progresso Recente (Mês Atual vs Passado)</h3>
+      <div id="monthly-comparison"></div>
+    </div>
+
+    <div class="progress-section">
+      <h3>🚦 Status dos Treinos</h3>
+      <div class="stats-grid" style="margin-bottom:0">
+        <div class="stat-card" style="border-color: rgba(34, 197, 94, 0.3)">
+          <span class="stat-value" style="color:#4ade80">${treinosConcluidos}</span>
+          <span class="stat-label">Finalizados</span>
+        </div>
+        <div class="stat-card" style="border-color: rgba(239, 68, 68, 0.3)">
+          <span class="stat-value" style="color:#ef4444">${treinosAbandonados}</span>
+          <span class="stat-label">Abandonados</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Executa funções que precisam do DOM renderizado
+  renderHeatmap(todasAsDatas);
+  renderMonthlyComparison(hist);
+
+  // Listener do Gráfico de Evolução
+  const selectEx = document.getElementById("exercise-chart-select");
+  if (selectedChartExercise && exerciciosSet.has(selectedChartExercise)) {
+    selectEx.value = selectedChartExercise;
+    renderLineChart(selectedChartExercise, hist);
+  }
+  selectEx.addEventListener("change", (e) => {
+    selectedChartExercise = e.target.value;
+    if (selectedChartExercise) renderLineChart(selectedChartExercise, hist);
+    else
+      document.getElementById("line-chart-container").innerHTML =
+        '<p class="empty-mini">Selecione um exercício acima para ver o gráfico.</p>';
+  });
+}
+
+function renderHeatmap(datasSet) {
+  const container = document.getElementById("heatmap-container");
+  let html = '<div class="heatmap-grid">';
+  const hoje = new Date();
+
+  // Voltar 90 dias (aprox 3 meses)
+  for (let i = 90; i >= 0; i--) {
+    const d = new Date(hoje);
+    d.setDate(d.getDate() - i);
+    const dStr = d.toISOString().split("T")[0];
+    const temTreino = datasSet.has(dStr);
+    html += `<div class="heatmap-day ${temTreino ? "has-workout" : ""}" title="${d.toLocaleDateString("pt-BR")}"></div>`;
+  }
+  html += "</div>";
+  container.innerHTML = html;
+}
+
+function renderMonthlyComparison(hist) {
+  const container = document.getElementById("monthly-comparison");
+  const hoje = new Date();
+  const mesAtual = hoje.getMonth();
+  const anoAtual = hoje.getFullYear();
+  const mesPassado = mesAtual === 0 ? 11 : mesAtual - 1;
+  const anoPassado = mesAtual === 0 ? anoAtual - 1 : anoAtual;
+
+  let volAtual = 0;
+  let volPassado = 0;
+
+  hist.forEach((reg) => {
+    const d = new Date(reg.data);
+    let volReg = 0;
+    (reg.exercicios || []).forEach((ex) => {
+      if (ex.unidade !== "seg") {
+        (ex.series || []).forEach((s) => {
+          if (s.feito && s.peso > 0) volReg += s.peso * parseReps(s.range);
+        });
+      }
+    });
+
+    if (d.getMonth() === mesAtual && d.getFullYear() === anoAtual)
+      volAtual += volReg;
+    if (d.getMonth() === mesPassado && d.getFullYear() === anoPassado)
+      volPassado += volReg;
+  });
+
+  if (volPassado === 0 && volAtual === 0) {
+    container.innerHTML =
+      '<p class="empty-mini">Dados insuficientes para comparar meses.</p>';
+    return;
+  }
+
+  let diff = volAtual - volPassado;
+  let pct = volPassado === 0 ? 100 : (diff / volPassado) * 100;
+  const isPositive = diff >= 0;
+
+  container.innerHTML = `
+    <div class="pr-row" style="background: var(--card-bg, #1e1e24); padding: 16px; display: block;">
+      <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.85rem; color:var(--text-muted)">
+        <span>Mês Passado</span>
+        <span>Mês Atual</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:1.1rem; margin-bottom:12px">
+        <span>${Math.round(volPassado)} kg</span>
+        <span>${Math.round(volAtual)} kg</span>
+      </div>
+      <div style="text-align:center; color: ${isPositive ? "#4ade80" : "#ef4444"}; font-weight: 700; font-size:0.9rem;">
+        ${isPositive ? "📈 Subiu" : "📉 Caiu"} ${Math.abs(pct).toFixed(1)}%
+      </div>
+    </div>
+  `;
+}
+
+function renderLineChart(exNome, hist) {
+  const container = document.getElementById("line-chart-container");
+  const pontos = []; // { date, maxPeso }
+
+  // Filtra o histórico do mais antigo pro mais novo e extrai o PR do dia
+  const histRev = [...hist].reverse();
+
+  histRev.forEach((reg) => {
+    const ex = (reg.exercicios || []).find((e) => e.nome === exNome);
+    if (!ex || ex.unidade === "seg") return;
+
+    let maxPesoDia = 0;
+    (ex.series || []).forEach((s) => {
+      if (s.feito && s.peso > maxPesoDia) maxPesoDia = s.peso;
+    });
+
+    if (maxPesoDia > 0) {
+      // Se já tem um ponto no mesmo dia, atualiza se for maior
+      const dataStr = new Date(reg.data).toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+      });
+      const existente = pontos.find((p) => p.label === dataStr);
+      if (existente) {
+        if (maxPesoDia > existente.valor) existente.valor = maxPesoDia;
+      } else {
+        pontos.push({ label: dataStr, valor: maxPesoDia });
+      }
+    }
+  });
+
+  if (pontos.length === 0) {
+    container.innerHTML =
+      '<p class="empty-mini">Nenhum dado de peso para este exercício.</p>';
+    return;
+  }
+
+  // Configurações do Gráfico SVG
+  const w = 300,
+    h = 150,
+    pad = 25;
+  const maxVal = Math.max(...pontos.map((p) => p.valor));
+  const minVal = Math.min(...pontos.map((p) => p.valor));
+  const range = maxVal - minVal || 1;
+
+  // Gera os pontos (x, y)
+  const coords = pontos.map((p, i) => {
+    const x = pad + (i / Math.max(1, pontos.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((p.valor - minVal) / range) * (h - pad * 2);
+    return { x, y, ...p };
+  });
+
+  // Monta a string do caminho (Polyline)
+  const pathStr = coords.map((c) => `${c.x},${c.y}`).join(" ");
+
+  container.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" class="line-chart">
+      <!-- Linha de fundo -->
+      <polyline points="${pathStr}" fill="none" stroke="var(--primary, #eab308)" stroke-width="3" stroke-linejoin="round" />
+      
+      <!-- Pontos -->
+      ${coords
+        .map(
+          (c) => `
+        <circle cx="${c.x}" cy="${c.y}" r="4" fill="#0a0a0f" stroke="var(--primary, #eab308)" stroke-width="2" />
+        <text x="${c.x}" y="${c.y - 10}" fill="#fff" font-size="8" text-anchor="middle" font-weight="bold">${c.valor}</text>
+      `,
+        )
+        .join("")}
+
+      <!-- Labels Eixo X (Mostrar no máximo 4 labels) -->
+      ${coords
+        .filter(
+          (_, i) =>
+            i === 0 ||
+            i === coords.length - 1 ||
+            i === Math.floor(coords.length / 2),
+        )
+        .map(
+          (c) => `
+        <text x="${c.x}" y="${h - 5}" fill="#888" font-size="8" text-anchor="middle">${c.label}</text>
+      `,
+        )
+        .join("")}
+    </svg>
   `;
 }
 
